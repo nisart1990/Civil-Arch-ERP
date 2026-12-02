@@ -1,0 +1,2816 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Company {
+  id                String   @id @default(uuid())
+  name              String
+  legalName         String?
+  slug              String   @unique
+  logoUrl           String?
+  brandColor        String   @default("#1d4ed8")
+  registeredAddress String?
+  gstin             String?
+  pan               String?
+  tan               String?
+  currency          String   @default("INR")
+  timezone          String   @default("Asia/Kolkata")
+  settingsJson      Json?
+  status            String   @default("ACTIVE")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  branches           CompanyBranch[]
+  departments        Department[]
+  teams              Team[]
+  costCentres        CostCentre[]
+  financialYears     FinancialYear[]
+  numberingSeries    NumberingSeries[]
+  users              User[]
+  invitations        UserInvitation[]
+  sessions           UserSession[]
+  loginHistories     LoginHistory[]
+  roles              Role[]
+  projects           Project[]
+  clients            Client[]
+  leads              Lead[]
+  proposals          Proposal[]
+  workflows          WorkflowDefinition[]
+  documents          Document[]
+  notifications      Notification[]
+  notificationPrefs  NotificationPreference[]
+  emailOutbox        EmailOutbox[]
+  backgroundJobs     BackgroundJobLog[]
+  activityTimelines  ActivityTimeline[]
+  auditLogs          AuditLog[]
+
+  @@map("companies")
+}
+
+model CompanyBranch {
+  id           String   @id @default(uuid())
+  companyId    String
+  name         String
+  code         String
+  gstin        String?
+  stateCode    String?
+  address      String?
+  isHeadOffice Boolean  @default(false)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  departments Department[]
+  costCentres CostCentre[]
+  userRoles   UserRole[]
+
+  @@unique([companyId, code])
+  @@map("company_branches")
+}
+
+model Department {
+  id         String   @id @default(uuid())
+  companyId  String
+  branchId   String?
+  name       String
+  code       String
+  headUserId String?
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  company   Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch    CompanyBranch? @relation(fields: [branchId], references: [id])
+  teams     Team[]
+  userRoles UserRole[]
+
+  @@unique([companyId, code])
+  @@map("departments")
+}
+
+model Team {
+  id           String   @id @default(uuid())
+  companyId    String
+  departmentId String?
+  name         String
+  code         String
+  leadUserId   String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  company    Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  department Department? @relation(fields: [departmentId], references: [id])
+
+  @@unique([companyId, code])
+  @@map("teams")
+}
+
+model CostCentre {
+  id          String   @id @default(uuid())
+  companyId   String
+  branchId    String?
+  code        String
+  name        String
+  budgetLimit Decimal? @db.Decimal(18, 2)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch  CompanyBranch? @relation(fields: [branchId], references: [id])
+
+  @@unique([companyId, code])
+  @@map("cost_centres")
+}
+
+model FinancialYear {
+  id        String   @id @default(uuid())
+  companyId String
+  label     String
+  startDate DateTime
+  endDate   DateTime
+  isActive  Boolean  @default(false)
+  isLocked  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, label])
+  @@map("financial_years")
+}
+
+model NumberingSeries {
+  id          String   @id @default(uuid())
+  companyId   String
+  entityType  String
+  prefix      String
+  nextNumber  Int      @default(1)
+  padding     Int      @default(4)
+  suffix      String?
+  resetPolicy String   @default("FINANCIAL_YEAR") // NEVER | FINANCIAL_YEAR | MONTHLY
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, entityType])
+  @@map("numbering_series")
+}
+
+model User {
+  id           String    @id @default(uuid())
+  companyId    String
+  email        String
+  passwordHash String
+  fullName     String
+  phone        String?
+  avatarUrl    String?
+  userType     String    @default("INTERNAL") // INTERNAL | CLIENT | CONTRACTOR | CONSULTANT
+  employeeId   String?
+  isActive     Boolean   @default(true)
+  mfaEnabled   Boolean   @default(false)
+  mfaSecretEnc String?
+  invitedAt    DateTime?
+  lastLoginAt  DateTime?
+  deletedAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  company           Company                  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  roles             UserRole[]
+  projectAccess     ProjectMember[]
+  sessions          UserSession[]
+  passwordResets    PasswordResetToken[]
+  loginHistories    LoginHistory[]
+  notifications     Notification[]
+  notificationPrefs NotificationPreference[]
+
+  @@unique([companyId, email])
+  @@map("users")
+}
+
+model UserInvitation {
+  id           String    @id @default(uuid())
+  companyId    String
+  email        String
+  fullName     String
+  roleId       String
+  branchId     String?
+  departmentId String?
+  tokenHash    String    @unique
+  expiresAt    DateTime
+  acceptedAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, email])
+  @@map("user_invitations")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("password_reset_tokens")
+}
+
+model UserSession {
+  id               String    @id @default(uuid())
+  userId           String
+  companyId        String
+  refreshTokenHash String
+  deviceInfo       String?
+  ipAddress        String?
+  userAgent        String?
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  lastActiveAt     DateTime  @default(now())
+  createdAt        DateTime  @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, userId])
+  @@map("user_sessions")
+}
+
+model LoginHistory {
+  id        String   @id @default(uuid())
+  companyId String
+  userId    String?
+  email     String
+  ipAddress String?
+  userAgent String?
+  status    String   // SUCCESS | FAILED_PASSWORD | FAILED_MFA | LOCKED | REVOKED
+  reason    String?
+  createdAt DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user    User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, createdAt])
+  @@map("login_histories")
+}
+
+model Role {
+  id           String   @id @default(uuid())
+  companyId    String
+  name         String
+  code         String
+  description  String?
+  isSystem     Boolean  @default(false)
+  isPrivileged Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  company     Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  permissions RolePermission[]
+  users       UserRole[]
+
+  @@unique([companyId, code])
+  @@map("roles")
+}
+
+model Permission {
+  id       String @id @default(uuid())
+  module   String
+  resource String
+  action   String
+  key      String @unique
+
+  roles RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  id           String   @id @default(uuid())
+  userId       String
+  roleId       String
+  scopeType    String   @default("COMPANY") // COMPANY | BRANCH | DEPARTMENT | PROJECT
+  branchId     String?
+  departmentId String?
+  projectId    String?
+  createdAt    DateTime @default(now())
+
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       Role           @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  branch     CompanyBranch? @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  department Department?    @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId, scopeType, branchId, departmentId, projectId])
+  @@map("user_roles")
+}
+
+model Project {
+  id               String    @id @default(uuid())
+  companyId        String
+  clientId         String?
+  sourceProposalId String?
+  code             String
+  name             String
+  type             String
+  contractType     String    @default("ITEM_RATE") // LUMP_SUM | ITEM_RATE | TURNKEY | EPC | PMC
+  status           String    @default("PLANNING") // PLANNING | ACTIVE | ON_HOLD | DELAYED | COMPLETED
+  location         String?
+  projectManagerId String?
+  budget           Decimal?  @db.Decimal(18, 2)
+  contractValue    Decimal?  @db.Decimal(18, 2)
+  progressPercent  Int       @default(0)
+  startDate        DateTime?
+  endDate          DateTime?
+  deletedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  company           Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  client            Client?              @relation(fields: [clientId], references: [id])
+  members           ProjectMember[]
+  documents         Document[]
+  wbsItems          WbsItem[]
+  dependencies      TaskDependency[]
+  scheduleRevisions ScheduleRevision[]
+  allocations       ResourceAllocation[]
+  discussions       ProjectDiscussion[]
+  meetingMinutes    MeetingMinute[]
+  rfis              RfiItem[]
+  issues            ProjectIssue[]
+  risks             ProjectRisk[]
+  decisions         ProjectDecision[]
+  changeRequests    ChangeRequest[]
+  drawings          Drawing[]
+  transmittals      DrawingTransmittal[]
+  boqs              Boq[]
+  estimates         ProjectEstimate[]
+  tenders           Tender[]
+  contracts         Contract[]
+  measurementBooks  MeasurementBookEntry[]
+  sites             ProjectSite[]
+  dprs              DailyProgressReport[]
+
+  @@unique([companyId, code])
+  @@map("projects")
+}
+
+model ProjectMember {
+  id          String   @id @default(uuid())
+  projectId   String
+  userId      String
+  projectRole String
+  createdAt   DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@map("project_members")
+}
+
+model WorkflowDefinition {
+  id         String   @id @default(uuid())
+  companyId  String
+  entityType String
+  name       String
+  stepsJson  Json
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  company   Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  instances WorkflowInstance[]
+
+  @@map("workflow_definitions")
+}
+
+model WorkflowInstance {
+  id           String   @id @default(uuid())
+  companyId    String
+  definitionId String
+  entityType   String
+  entityId     String
+  currentStep  Int      @default(0)
+  status       String   @default("DRAFT")
+  snapshotJson Json?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  definition WorkflowDefinition  @relation(fields: [definitionId], references: [id])
+  actions    WorkflowActionLog[]
+
+  @@index([companyId, entityType, entityId])
+  @@map("workflow_instances")
+}
+
+model WorkflowActionLog {
+  id         String   @id @default(uuid())
+  instanceId String
+  actorId    String
+  stepIndex  Int
+  action     String   // SUBMIT | APPROVE | REJECT | REQUEST_CHANGES
+  comment    String?
+  createdAt  DateTime @default(now())
+
+  instance WorkflowInstance @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+
+  @@map("workflow_action_logs")
+}
+
+model Document {
+  id           String    @id @default(uuid())
+  companyId    String
+  projectId    String?
+  entityType   String
+  entityId     String
+  fileName     String
+  s3Key        String
+  mimeType     String
+  sizeBytes    Int
+  version      Int       @default(1)
+  checksum     String?
+  isEncrypted  Boolean   @default(true)
+  uploadedById String?
+  deletedAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  company Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  project Project? @relation(fields: [projectId], references: [id])
+
+  @@index([companyId, entityType, entityId])
+  @@map("documents")
+}
+
+model Notification {
+  id        String    @id @default(uuid())
+  companyId String
+  userId    String
+  eventType String    @default("SYSTEM")
+  title     String
+  body      String
+  channel   String    @default("IN_APP")
+  linkUrl   String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, userId, readAt])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  id        String   @id @default(uuid())
+  companyId String
+  userId    String
+  eventType String
+  inApp     Boolean  @default(true)
+  email     Boolean  @default(true)
+  push      Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, userId, eventType])
+  @@map("notification_preferences")
+}
+
+model EmailOutbox {
+  id          String    @id @default(uuid())
+  companyId   String
+  toEmail     String
+  subject     String
+  bodyHtml    String
+  status      String    @default("QUEUED") // QUEUED | SENT | FAILED
+  attempts    Int       @default(0)
+  lastError   String?
+  sentAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, status])
+  @@map("email_outbox")
+}
+
+model BackgroundJobLog {
+  id          String    @id @default(uuid())
+  companyId   String
+  queueName   String
+  jobName     String
+  payloadJson Json?
+  status      String    @default("QUEUED") // QUEUED | RUNNING | COMPLETED | FAILED
+  errorMsg    String?
+  startedAt   DateTime?
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, queueName, status])
+  @@map("background_job_logs")
+}
+
+model ActivityTimeline {
+  id         String   @id @default(uuid())
+  companyId  String
+  actorId    String?
+  actorName  String?
+  entityType String
+  entityId   String
+  summary    String
+  metaJson   Json?
+  createdAt  DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, entityType, entityId])
+  @@map("activity_timelines")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  companyId  String
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String
+  diffJson   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, entityType, entityId])
+  @@map("audit_logs")
+}
+
+
+// ==========================================
+// PHASE 03 — CRM, CLIENTS, PROPOSALS & PLANNING
+// ==========================================
+
+model Client {
+  id                 String    @id @default(uuid())
+  companyId          String
+  clientType         String    @default("COMPANY") // INDIVIDUAL | COMPANY
+  name               String
+  category           String    @default("COMMERCIAL") // COMMERCIAL | RESIDENTIAL | GOVERNMENT | INDUSTRIAL
+  contactPersonsJson Json?
+  mobile             String?
+  email              String?
+  billingAddress     String?
+  siteAddressesJson  Json?
+  gstin              String?
+  pan                String?
+  outstandingBalance Decimal   @default(0) @db.Decimal(18, 2)
+  status             String    @default("ACTIVE")
+  deletedAt          DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  company    Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  leads      Lead[]
+  proposals  Proposal[]
+  projects   Project[]
+  activities LeadActivity[]
+
+  @@index([companyId, name])
+  @@map("clients")
+}
+
+model Lead {
+  id                 String    @id @default(uuid())
+  companyId          String
+  clientId           String?
+  code               String
+  title              String
+  source             String    @default("DIRECT") // WEBSITE | REFERRAL | TENDER_PORTAL | ARCHITECT_PARTNER | DIRECT
+  stage              String    @default("NEW") // NEW | QUALIFIED | SITE_VISIT | PROPOSAL_SENT | NEGOTIATION | WON | LOST
+  qualificationScore Int       @default(50)
+  assignedToId       String?
+  estimatedValue     Decimal?  @db.Decimal(18, 2)
+  siteLocation       String?
+  nextFollowUpAt     DateTime?
+  notes              String?
+  convertedProjectId String?
+  deletedAt          DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  company    Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  client     Client?        @relation(fields: [clientId], references: [id])
+  activities LeadActivity[]
+  proposals  Proposal[]
+
+  @@unique([companyId, code])
+  @@index([companyId, stage])
+  @@map("leads")
+}
+
+model LeadActivity {
+  id           String    @id @default(uuid())
+  companyId    String
+  leadId       String?
+  clientId     String?
+  activityType String    // CALL | MEETING | SITE_VISIT | EMAIL | NOTE | FOLLOW_UP
+  subject      String
+  summary      String?
+  scheduledAt  DateTime?
+  completedAt  DateTime?
+  createdById  String?
+  createdAt    DateTime  @default(now())
+
+  lead   Lead?   @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  client Client? @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, leadId])
+  @@map("lead_activities")
+}
+
+model Proposal {
+  id             String    @id @default(uuid())
+  companyId      String
+  leadId         String?
+  clientId       String
+  proposalNumber String
+  title          String
+  projectType    String    @default("COMMERCIAL")
+  contractType   String    @default("ITEM_RATE")
+  status         String    @default("DRAFT") // DRAFT | IN_REVIEW | APPROVED | SUBMITTED | ACCEPTED | REJECTED
+  currentVersion Int       @default(1)
+  approvedAt     DateTime?
+  submittedAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  company  Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  lead     Lead?             @relation(fields: [leadId], references: [id])
+  client   Client            @relation(fields: [clientId], references: [id])
+  versions ProposalVersion[]
+
+  @@unique([companyId, proposalNumber])
+  @@map("proposals")
+}
+
+model ProposalVersion {
+  id                   String    @id @default(uuid())
+  proposalId           String
+  versionNumber        Int
+  scopeText            String
+  workDescriptionsJson Json?
+  inclusionsJson       Json?
+  exclusionsJson       Json?
+  assumptionsJson      Json?
+  preliminaryEstimate  Decimal   @db.Decimal(18, 2)
+  commercialTermsText  String?
+  validUntil           DateTime?
+  createdById          String?
+  createdAt            DateTime  @default(now())
+
+  proposal Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+
+  @@unique([proposalId, versionNumber])
+  @@map("proposal_versions")
+}
+
+model WbsItem {
+  id                String    @id @default(uuid())
+  companyId         String
+  projectId         String
+  parentId          String?
+  itemType          String    @default("TASK") // PHASE | WORK_PACKAGE | TASK | SUBTASK | MILESTONE
+  code              String
+  title             String
+  startDate         DateTime
+  endDate           DateTime
+  baselineStartDate DateTime?
+  baselineEndDate   DateTime?
+  durationDays      Int       @default(1)
+  progressPercent   Int       @default(0)
+  status            String    @default("NOT_STARTED")
+  isCriticalPath    Boolean   @default(false)
+  assignedUserId    String?
+  sortOrder         Int       @default(0)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  project      Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  predecessors TaskDependency[]     @relation("SuccessorRel")
+  successors   TaskDependency[]     @relation("PredecessorRel")
+  allocations  ResourceAllocation[]
+  comments     TaskComment[]
+
+  @@index([companyId, projectId])
+  @@map("wbs_items")
+}
+
+model TaskDependency {
+  id             String @id @default(uuid())
+  projectId      String
+  predecessorId  String
+  successorId    String
+  dependencyType String @default("FS") // FS | SS | FF | SF
+  lagDays        Int    @default(0)
+
+  project     Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  predecessor WbsItem @relation("PredecessorRel", fields: [predecessorId], references: [id], onDelete: Cascade)
+  successor   WbsItem @relation("SuccessorRel", fields: [successorId], references: [id], onDelete: Cascade)
+
+  @@unique([predecessorId, successorId])
+  @@map("task_dependencies")
+}
+
+model ScheduleRevision {
+  id             String   @id @default(uuid())
+  companyId      String
+  projectId      String
+  revisionNumber Int
+  reason         String
+  snapshotJson   Json
+  createdById    String?
+  createdAt      DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("schedule_revisions")
+}
+
+model ResourceAllocation {
+  id                String   @id @default(uuid())
+  companyId         String
+  projectId         String
+  wbsItemId         String
+  userId            String
+  roleLabel         String
+  allocationPercent Int      @default(100)
+  startDate         DateTime
+  endDate           DateTime
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  wbsItem WbsItem @relation(fields: [wbsItemId], references: [id], onDelete: Cascade)
+
+  @@map("resource_allocations")
+}
+
+model ProjectDiscussion {
+  id        String   @id @default(uuid())
+  companyId String
+  projectId String
+  title     String
+  body      String
+  authorId  String
+  isPinned  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("project_discussions")
+}
+
+model MeetingMinute {
+  id              String   @id @default(uuid())
+  companyId       String
+  projectId       String
+  title           String
+  meetingDate     DateTime
+  attendeesJson   Json?
+  summary         String
+  actionItemsJson Json?
+  createdById     String?
+  createdAt       DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("meeting_minutes")
+}
+
+model RfiItem {
+  id           String    @id @default(uuid())
+  companyId    String
+  projectId    String
+  rfiNumber    String
+  subject      String
+  question     String
+  discipline   String    @default("STRUCTURAL")
+  priority     String    @default("MEDIUM")
+  status       String    @default("OPEN") // OPEN | ANSWERED | CLOSED
+  raisedById   String
+  assignedToId String?
+  dueDate      DateTime?
+  responseText String?
+  respondedAt  DateTime?
+  createdAt    DateTime  @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("rfi_items")
+}
+
+model ProjectIssue {
+  id          String    @id @default(uuid())
+  companyId   String
+  projectId   String
+  issueNumber String
+  title       String
+  severity    String    @default("MEDIUM") // LOW | MEDIUM | HIGH | CRITICAL
+  status      String    @default("OPEN")
+  ownerId     String?
+  dueDate     DateTime?
+  createdAt   DateTime  @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("project_issues")
+}
+
+model ProjectRisk {
+  id             String   @id @default(uuid())
+  companyId      String
+  projectId      String
+  riskNumber     String
+  title          String
+  probability    String   @default("MEDIUM")
+  impact         String   @default("HIGH")
+  mitigationPlan String
+  status         String   @default("IDENTIFIED")
+  ownerId        String?
+  createdAt      DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("project_risks")
+}
+
+model ProjectDecision {
+  id             String   @id @default(uuid())
+  companyId      String
+  projectId      String
+  decisionNumber String
+  title          String
+  context        String
+  decision       String
+  decidedById    String?
+  decidedAt      DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("project_decisions")
+}
+
+model ChangeRequest {
+  id                 String   @id @default(uuid())
+  companyId          String
+  projectId          String
+  crNumber           String
+  title              String
+  description        String
+  costImpact         Decimal  @default(0) @db.Decimal(18, 2)
+  scheduleImpactDays Int      @default(0)
+  status             String   @default("DRAFT") // DRAFT | SUBMITTED | APPROVED | REJECTED
+  requestedById      String
+  createdAt          DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("change_requests")
+}
+
+model TaskComment {
+  id        String   @id @default(uuid())
+  companyId String
+  wbsItemId String
+  authorId  String
+  body      String
+  createdAt DateTime @default(now())
+
+  wbsItem WbsItem @relation(fields: [wbsItemId], references: [id], onDelete: Cascade)
+
+  @@map("task_comments")
+}
+
+
+// ==========================================
+// PHASE 04 — ARCHITECTURE, ENGINEERING & DRAWINGS
+// ==========================================
+
+model DrawingDisciplineConfig {
+  id        String   @id @default(uuid())
+  companyId String
+  code      String
+  name      String
+  isCustom  Boolean  @default(true)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@unique([companyId, code])
+  @@map("drawing_discipline_configs")
+}
+
+model Drawing {
+  id              String    @id @default(uuid())
+  companyId       String
+  projectId       String
+  drawingNumber   String
+  title           String
+  discipline      String    // ARCHITECTURAL | STRUCTURAL | CIVIL | ELECTRICAL | PLUMBING | HVAC | FIRE_PROTECTION | LANDSCAPE | INTERIOR_DESIGN | OTHER
+  category        String    @default("GENERAL_ARRANGEMENT")
+  floorLevel      String?
+  buildingZone    String?
+  packageName     String?
+  currentRevision String    @default("R0")
+  status          String    @default("DRAFT") // DRAFT | INTERNAL_CHECKING | REVISION_REQUIRED | APPROVED | ISSUED | SUPERSEDED | REJECTED | WITHDRAWN
+  issuePurpose    String    @default("FOR_REVIEW") // FOR_INFORMATION | FOR_REVIEW | FOR_APPROVAL | FOR_TENDER | GFC | AS_BUILT
+  authorId        String
+  checkerId       String?
+  approverId      String?
+  isGfcActive     Boolean   @default(false)
+  deletedAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  project           Project                   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  revisions         DrawingRevision[]
+  comments          DrawingComment[]
+  transmittalItems  DrawingTransmittalItem[]
+  coordinationLinks DrawingCoordinationLink[]
+
+  @@unique([companyId, projectId, drawingNumber])
+  @@index([companyId, projectId, discipline, status])
+  @@map("drawings")
+}
+
+model DrawingRevision {
+  id              String    @id @default(uuid())
+  drawingId       String
+  revisionCode    String
+  description     String
+  status          String    @default("DRAFT")
+  sourceFileKey   String
+  sourceFileName  String
+  sourceFileExt   String
+  sourceMimeType  String
+  sourceSizeBytes Int
+  sourceChecksum  String?
+  previewFileKey  String?
+  previewMimeType String?
+  changeSummary   String?
+  submittedById   String?
+  checkedById     String?
+  approvedById    String?
+  approvedAt      DateTime?
+  issuedAt        DateTime?
+  isSuperseded    Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+
+  drawing          Drawing                  @relation(fields: [drawingId], references: [id], onDelete: Cascade)
+  comments         DrawingComment[]
+  transmittalItems DrawingTransmittalItem[]
+
+  @@unique([drawingId, revisionCode])
+  @@map("drawing_revisions")
+}
+
+model DrawingComment {
+  id          String   @id @default(uuid())
+  companyId   String
+  drawingId   String
+  revisionId  String
+  authorId    String
+  commentType String   @default("COMMENT") // COMMENT | MARKUP | CHECK_NOTE
+  markupJson  Json?
+  body        String
+  isResolved  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  drawing  Drawing         @relation(fields: [drawingId], references: [id], onDelete: Cascade)
+  revision DrawingRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+
+  @@map("drawing_comments")
+}
+
+model DrawingTransmittal {
+  id                  String   @id @default(uuid())
+  companyId           String
+  projectId           String
+  transmittalNumber   String
+  issuePurpose        String
+  recipientEmailsJson Json
+  notes               String?
+  issuedById          String
+  issuedAt            DateTime @default(now())
+
+  project Project                  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  items   DrawingTransmittalItem[]
+
+  @@unique([companyId, transmittalNumber])
+  @@map("drawing_transmittals")
+}
+
+model DrawingTransmittalItem {
+  id                  String    @id @default(uuid())
+  transmittalId       String
+  drawingId           String
+  revisionId          String
+  acknowledgedAt      DateTime?
+  acknowledgedByEmail String?
+
+  transmittal DrawingTransmittal @relation(fields: [transmittalId], references: [id], onDelete: Cascade)
+  drawing     Drawing            @relation(fields: [drawingId], references: [id], onDelete: Cascade)
+  revision    DrawingRevision    @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+
+  @@map("drawing_transmittal_items")
+}
+
+model DrawingCoordinationLink {
+  id         String   @id @default(uuid())
+  companyId  String
+  drawingId  String
+  linkType   String   // RFI | ISSUE
+  targetId   String
+  notes      String?
+  createdAt  DateTime @default(now())
+
+  drawing Drawing @relation(fields: [drawingId], references: [id], onDelete: Cascade)
+
+  @@map("drawing_coordination_links")
+}
+
+
+// ==========================================
+// PHASE 05 — BOQ, QTO, ESTIMATION, TENDERING & CONTRACTS
+// ==========================================
+
+model Boq {
+  id               String    @id @default(uuid())
+  companyId        String
+  projectId        String
+  boqNumber        String
+  title            String
+  versionNumber    Int       @default(1)
+  status           String    @default("DRAFT") // DRAFT | IN_REVIEW | APPROVED | LOCKED
+  isApprovedLocked Boolean   @default(false)
+  approvedById     String?
+  approvedAt       DateTime?
+  currency         String    @default("INR")
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  project   Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  sections  BoqSection[]
+  items     BoqItem[]
+  estimates ProjectEstimate[]
+  tenders   Tender[]
+
+  @@unique([companyId, boqNumber, versionNumber])
+  @@map("boqs")
+}
+
+model BoqSection {
+  id           String @id @default(uuid())
+  boqId        String
+  code         String
+  title        String
+  workCategory String @default("CIVIL")
+  sortOrder    Int    @default(0)
+
+  boq   Boq       @relation(fields: [boqId], references: [id], onDelete: Cascade)
+  items BoqItem[]
+
+  @@map("boq_sections")
+}
+
+model BoqItem {
+  id             String    @id @default(uuid())
+  boqId          String
+  sectionId      String
+  itemCode       String
+  description    String
+  specification  String?
+  unit           String    // Cum | Sqm | Rmt | MT | Kg | Nos | LS
+  quantity       Decimal   @db.Decimal(18, 4)
+  rate           Decimal   @db.Decimal(18, 4)
+  amount         Decimal   @db.Decimal(18, 2)
+  taxRatePercent Decimal   @default(18) @db.Decimal(5, 2)
+  taxAmount      Decimal   @db.Decimal(18, 2)
+  totalAmount    Decimal   @db.Decimal(18, 2)
+  isAiExtracted  Boolean   @default(false)
+  aiReviewedById String?
+  aiReviewedAt   DateTime?
+
+  boq            Boq                    @relation(fields: [boqId], references: [id], onDelete: Cascade)
+  section        BoqSection             @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  qtoRecords     QtoMeasurement[]
+  rateAnalysis   RateAnalysis?
+  mbEntries      MeasurementBookEntry[]
+
+  @@map("boq_items")
+}
+
+model QtoMeasurement {
+  id             String   @id @default(uuid())
+  companyId      String
+  boqItemId      String
+  drawingId      String?
+  calcType       String   // LENGTH | AREA | VOLUME | WEIGHT | COUNT | FORMULA
+  formulaExpr    String?
+  dimensionsJson Json
+  computedQty    Decimal  @db.Decimal(18, 4)
+  unit           String
+  notes          String?
+  createdById    String?
+  createdAt      DateTime @default(now())
+
+  boqItem BoqItem @relation(fields: [boqItemId], references: [id], onDelete: Cascade)
+
+  @@map("qto_measurements")
+}
+
+model RateAnalysis {
+  id              String  @id @default(uuid())
+  companyId       String
+  boqItemId       String  @unique
+  materialCost    Decimal @db.Decimal(18, 4)
+  labourCost      Decimal @db.Decimal(18, 4)
+  equipmentCost   Decimal @db.Decimal(18, 4)
+  transportCost   Decimal @db.Decimal(18, 4)
+  wastagePercent  Decimal @default(0) @db.Decimal(5, 2)
+  overheadPercent Decimal @default(10) @db.Decimal(5, 2)
+  profitPercent   Decimal @default(10) @db.Decimal(5, 2)
+  locationFactor  Decimal @default(1) @db.Decimal(6, 4)
+  finalUnitRate   Decimal @db.Decimal(18, 4)
+  breakdownJson   Json?
+
+  boqItem BoqItem @relation(fields: [boqItemId], references: [id], onDelete: Cascade)
+
+  @@map("rate_analyses")
+}
+
+model ProjectEstimate {
+  id                 String    @id @default(uuid())
+  companyId          String
+  projectId          String
+  boqId              String
+  estimateNumber     String
+  estimateType       String    // PRELIMINARY | DETAILED | REVISED | BUDGET | TENDER
+  versionNumber      Int       @default(1)
+  baseAmount         Decimal   @db.Decimal(18, 2)
+  contingencyPercent Decimal   @default(5) @db.Decimal(5, 2)
+  escalationPercent  Decimal   @default(0) @db.Decimal(5, 2)
+  totalEstimate      Decimal   @db.Decimal(18, 2)
+  assumptionsText    String?
+  exclusionsText     String?
+  status             String    @default("DRAFT") // DRAFT | IN_REVIEW | APPROVED
+  approvedById       String?
+  approvedAt         DateTime?
+  createdAt          DateTime  @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  boq     Boq     @relation(fields: [boqId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, estimateNumber, versionNumber])
+  @@map("project_estimates")
+}
+
+model Tender {
+  id                 String    @id @default(uuid())
+  companyId          String
+  projectId          String
+  boqId              String
+  tenderNumber       String
+  title              String
+  status             String    @default("DRAFT") // DRAFT | INVITED | EVALUATING | AWARDED | CANCELLED
+  submissionDeadline DateTime?
+  createdAt          DateTime  @default(now())
+
+  project Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  boq     Boq         @relation(fields: [boqId], references: [id], onDelete: Cascade)
+  bids    TenderBid[]
+
+  @@unique([companyId, tenderNumber])
+  @@map("tenders")
+}
+
+model TenderBid {
+  id                     String  @id @default(uuid())
+  tenderId               String
+  bidderName             String
+  bidderEmail            String
+  technicalScore         Int     @default(0)
+  isTechnicallyQualified Boolean @default(false)
+  commercialTotal        Decimal @db.Decimal(18, 2)
+  itemRatesJson          Json?
+  isRecommended          Boolean @default(false)
+  status                 String  @default("INVITED") // INVITED | SUBMITTED | EVALUATED | AWARDED | REJECTED
+
+  tender Tender @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+
+  @@map("tender_bids")
+}
+
+model Contract {
+  id               String   @id @default(uuid())
+  companyId        String
+  projectId        String
+  tenderId         String?
+  sourceBoqId      String
+  contractNumber   String
+  contractorName   String
+  contractValue    Decimal  @db.Decimal(18, 2)
+  retentionPercent Decimal  @default(5) @db.Decimal(5, 2)
+  advancePercent   Decimal  @default(10) @db.Decimal(5, 2)
+  paymentTermsText String?
+  scopeText        String?
+  status           String   @default("ACTIVE")
+  createdAt        DateTime @default(now())
+
+  project    Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  variations ContractVariation[]
+  claims     ContractClaim[]
+
+  @@unique([companyId, contractNumber])
+  @@map("contracts")
+}
+
+model ContractVariation {
+  id              String   @id @default(uuid())
+  contractId      String
+  variationNumber String
+  title           String
+  amountDelta     Decimal  @db.Decimal(18, 2)
+  eotDays         Int      @default(0)
+  status          String   @default("DRAFT") // DRAFT | APPROVED | REJECTED
+  createdAt       DateTime @default(now())
+
+  contract Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  @@map("contract_variations")
+}
+
+model ContractClaim {
+  id          String   @id @default(uuid())
+  contractId  String
+  claimNumber String
+  title       String
+  claimAmount Decimal  @db.Decimal(18, 2)
+  status      String   @default("SUBMITTED")
+  createdAt   DateTime @default(now())
+
+  contract Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  @@map("contract_claims")
+}
+
+model MeasurementBookEntry {
+  id                 String   @id @default(uuid())
+  companyId          String
+  projectId          String
+  boqItemId          String
+  workPackage        String
+  location           String
+  drawingId          String?
+  contractorName     String
+  measurementDate    DateTime
+  lengthVal          Decimal  @default(1) @db.Decimal(12, 4)
+  widthVal           Decimal  @default(1) @db.Decimal(12, 4)
+  depthVal           Decimal  @default(1) @db.Decimal(12, 4)
+  countVal           Decimal  @default(1) @db.Decimal(12, 4)
+  measuredQty        Decimal  @db.Decimal(18, 4)
+  unit               String
+  verificationStatus String   @default("DRAFT") // DRAFT | SUBMITTED | VERIFIED | REJECTED
+  verifiedById       String?
+  createdAt          DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  boqItem BoqItem @relation(fields: [boqItemId], references: [id], onDelete: Cascade)
+
+  @@map("measurement_book_entries")
+}
+
+
+// ==========================================
+// PHASE 06 — SITE OPERATIONS, DPR & OFFLINE FIELD SYNC
+// ==========================================
+
+model ProjectSite {
+  id               String   @id @default(uuid())
+  companyId        String
+  projectId        String
+  code             String
+  name             String
+  location         String
+  zonesJson        Json?
+  siteCalendarJson Json?
+  siteLeadId       String?
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+
+  project      Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  instructions SiteInstruction[]
+  diaryEntries SiteDiaryEntry[]
+  dprs         DailyProgressReport[]
+  attendance   LabourAttendance[]
+  equipLogs    EquipmentLog[]
+
+  @@unique([companyId, code])
+  @@map("project_sites")
+}
+
+model SiteInstruction {
+  id                String   @id @default(uuid())
+  companyId         String
+  siteId            String
+  instructionNumber String
+  title             String
+  details           String
+  issuedTo          String
+  status            String   @default("OPEN") // OPEN | ACKNOWLEDGED | CLOSED
+  issuedById        String
+  createdAt         DateTime @default(now())
+
+  site ProjectSite @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@map("site_instructions")
+}
+
+model SiteDiaryEntry {
+  id          String   @id @default(uuid())
+  companyId   String
+  siteId      String
+  diaryDate   DateTime
+  weather     String?
+  summary     String
+  visitorLog  String?
+  createdById String
+  createdAt   DateTime @default(now())
+
+  site ProjectSite @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@map("site_diary_entries")
+}
+
+model DailyProgressReport {
+  id                        String    @id @default(uuid())
+  companyId                 String
+  projectId                 String
+  siteId                    String
+  dprNumber                 String
+  reportDate                DateTime
+  weather                   String
+  siteConditions            String
+  manpowerSummaryJson       Json
+  workCompletedJson         Json
+  qtyCompletedJson          Json
+  materialsConsumedJson     Json
+  equipmentUsedJson         Json
+  subcontractorActivityJson Json?
+  delaysJson                Json?
+  hindrancesJson            Json?
+  safetyObservations        String?
+  photosJson                Json?
+  remarks                   String?
+  status                    String    @default("DRAFT") // DRAFT | SUBMITTED | REVIEWED | APPROVED
+  submittedById             String?
+  approvedById              String?
+  approvedAt                DateTime?
+  clientMutationId          String?   @unique
+  version                   Int       @default(1)
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
+
+  project Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  site    ProjectSite @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, dprNumber])
+  @@map("daily_progress_reports")
+}
+
+model LabourWorker {
+  id             String  @id @default(uuid())
+  companyId      String
+  workerCode     String
+  fullName       String
+  category       String  // MASON | BAR_BENDER | CARPENTER | ELECTRICIAN | PLUMBER | HELPER | OPERATOR
+  contractorName String?
+  dailyWageRate  Decimal @db.Decimal(10, 2)
+  isActive       Boolean @default(true)
+
+  attendance LabourAttendance[]
+
+  @@unique([companyId, workerCode])
+  @@map("labour_workers")
+}
+
+model LabourAttendance {
+  id               String   @id @default(uuid())
+  companyId        String
+  siteId           String
+  workerId         String
+  attendanceDate   DateTime
+  shift            String   @default("DAY") // DAY | NIGHT | GENERAL
+  workAllocation   String?
+  hoursWorked      Decimal  @default(8) @db.Decimal(5, 2)
+  overtimeHours    Decimal  @default(0) @db.Decimal(5, 2)
+  status           String   @default("PRESENT") // PRESENT | ABSENT | HALF_DAY
+  clientMutationId String?  @unique
+  createdAt        DateTime @default(now())
+
+  site   ProjectSite  @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  worker LabourWorker @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@map("labour_attendance")
+}
+
+model EquipmentAsset {
+  id             String  @id @default(uuid())
+  companyId      String
+  assetCode      String
+  name           String
+  category       String
+  assignedSiteId String?
+  status         String  @default("ACTIVE") // ACTIVE | MAINTENANCE | BREAKDOWN | IDLE
+  fuelType       String?
+
+  logs EquipmentLog[]
+
+  @@unique([companyId, assetCode])
+  @@map("equipment_assets")
+}
+
+model EquipmentLog {
+  id               String   @id @default(uuid())
+  companyId        String
+  equipmentId      String
+  siteId           String
+  logDate          DateTime
+  operatingHours   Decimal  @db.Decimal(6, 2)
+  idleHours        Decimal  @default(0) @db.Decimal(6, 2)
+  fuelLitres       Decimal  @default(0) @db.Decimal(8, 2)
+  breakdownNotes   String?
+  maintenanceDone  Boolean  @default(false)
+  createdAt        DateTime @default(now())
+
+  equipment EquipmentAsset @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  site      ProjectSite    @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@map("equipment_logs")
+}
+
+model OfflineSyncRecord {
+  id               String   @id @default(uuid())
+  companyId        String
+  userId           String
+  deviceId         String
+  clientMutationId String   @unique
+  entityType       String   // DPR | ATTENDANCE | MEASUREMENT | INSPECTION | MATERIAL_REQUEST | INCIDENT
+  payloadJson      Json
+  status           String   // SYNCED | DUPLICATE_IGNORED | CONFLICT | REJECTED_AUTH
+  conflictReason   String?
+  serverEntityId   String?
+  syncedAt         DateTime @default(now())
+
+  @@index([companyId, userId, syncedAt])
+  @@map("offline_sync_records")
+}
+
+
+// ==========================================
+// PHASE 07 — PROCUREMENT, VENDORS & INVENTORY
+// ==========================================
+
+model Vendor {
+  id                    String    @id @default(uuid())
+  companyId             String
+  code                  String
+  name                  String
+  category              String    // RAW_MATERIAL | RMC | STEEL | MEP | EQUIPMENT_RENTAL | SUBCONTRACTOR
+  contactPerson         String?
+  phone                 String?
+  email                 String?
+  gstin                 String?
+  pan                   String?
+  qualificationDocsJson Json?
+  contractsJson         Json?
+  docExpiryDate         DateTime?
+  kycStatus             String    @default("PENDING") // PENDING | VERIFIED | REJECTED
+  kycVerifiedById       String?
+  kycVerifiedAt         DateTime?
+  suspensionStatus      String    @default("ACTIVE") // ACTIVE | SUSPENDED | BLACKLISTED
+  suspensionReason      String?
+  suspendedAt           DateTime?
+  rating                Decimal   @default(4.0) @db.Decimal(3, 2)
+  paymentTerms          String?
+  bankDetailsEnc        String?
+  performanceScore      Int       @default(80)
+  isActive              Boolean   @default(true)
+  createdAt             DateTime  @default(now())
+
+  quotations     VendorQuotation[]
+  purchaseOrders PurchaseOrder[]
+  invoiceMatches SupplierInvoiceMatch[]
+
+  @@unique([companyId, code])
+  @@map("vendors")
+}
+
+model MaterialMaster {
+  id               String  @id @default(uuid())
+  companyId        String
+  code             String
+  name             String
+  category         String
+  specification    String?
+  unit             String
+  brand            String?
+  alternatives     Json?
+  hsnCode          String?
+  taxRatePercent   Decimal @default(18) @db.Decimal(5, 2)
+  reorderLevel     Decimal @default(0) @db.Decimal(18, 4)
+  minStockLevel    Decimal @default(0) @db.Decimal(18, 4)
+  maxStockLevel    Decimal @default(0) @db.Decimal(18, 4)
+  trackBatch       Boolean @default(false)
+  trackSerial      Boolean @default(false)
+  trackExpiry      Boolean @default(false)
+  valuationMethod  String  @default("WEIGHTED_AVG") // WEIGHTED_AVG | FIFO
+  lastPurchaseRate Decimal @default(0) @db.Decimal(18, 4)
+  isActive         Boolean @default(true)
+
+  requisitions MaterialRequisition[]
+  stock        StockBalance[]
+  ledger       StockLedgerEntry[]
+
+  @@unique([companyId, code])
+  @@map("material_masters")
+}
+
+model MaterialRequisition {
+  id               String    @id @default(uuid())
+  companyId        String
+  projectId        String
+  siteId           String
+  departmentId     String?
+  employeeId       String?
+  mrNumber         String
+  materialId       String
+  quantity         Decimal   @db.Decimal(18, 4)
+  estimatedCost    Decimal   @default(0) @db.Decimal(18, 2)
+  requiredDate     DateTime
+  workPackage      String?
+  costCode         String?
+  remarks          String?
+  isEmergency      Boolean   @default(false)
+  approvalLevel    Int       @default(1)
+  budgetValidated  Boolean   @default(false)
+  aiRecommendation String?
+  availableAtCheck Decimal   @default(0) @db.Decimal(18, 4)
+  status           String    @default("DRAFT") // DRAFT | AVAILABILITY_CHECKED | APPROVED | RFQ_OPEN | PO_CREATED | REJECTED
+  requestedById    String
+  approvedById     String?
+  createdAt        DateTime  @default(now())
+
+  material MaterialMaster @relation(fields: [materialId], references: [id])
+
+  @@unique([companyId, mrNumber])
+  @@map("material_requisitions")
+}
+
+model Rfq {
+  id                String    @id @default(uuid())
+  companyId         String
+  rfqNumber         String
+  mrId              String?
+  title             String
+  status            String    @default("OPEN") // OPEN | COMPARED | AWARDED | CLOSED
+  dueDate           DateTime?
+  sentVendorIdsJson Json?
+  aiAnalysisSummary String?
+  createdAt         DateTime  @default(now())
+
+  quotations VendorQuotation[]
+
+  @@unique([companyId, rfqNumber])
+  @@map("rfqs")
+}
+
+model VendorQuotation {
+  id                 String  @id @default(uuid())
+  rfqId              String
+  vendorId           String
+  unitRate           Decimal @db.Decimal(18, 4)
+  taxPercent         Decimal @default(18) @db.Decimal(5, 2)
+  discountAmount     Decimal @default(0) @db.Decimal(18, 2)
+  deliveryCharge     Decimal @default(0) @db.Decimal(18, 2)
+  deliveryDays       Int     @default(7)
+  paymentTerms       String?
+  negotiationLogJson Json?
+  remarks            String?
+  totalAmount        Decimal @db.Decimal(18, 2)
+  isSelected         Boolean @default(false)
+
+  rfq    Rfq    @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+  vendor Vendor @relation(fields: [vendorId], references: [id])
+
+  @@map("vendor_quotations")
+}
+
+model PurchaseOrder {
+  id                   String    @id @default(uuid())
+  companyId            String
+  projectId            String
+  vendorId             String
+  mrId                 String?
+  rfqId                String?
+  poNumber             String
+  revisionNumber       Int       @default(1)
+  status               String    @default("DRAFT") // DRAFT | APPROVED | PARTIAL_RECEIVED | RECEIVED | CANCELLED
+  deliveryScheduleJson Json?
+  termsAndConditions   String?
+  expectedDeliveryDate DateTime?
+  gstTotal             Decimal   @default(0) @db.Decimal(18, 2)
+  totalAmount          Decimal   @db.Decimal(18, 2)
+  cancelledReason      String?
+  revisionReason       String?
+  approvedById         String?
+  approvedAt           DateTime?
+  createdAt            DateTime  @default(now())
+
+  vendor         Vendor                 @relation(fields: [vendorId], references: [id])
+  items          PurchaseOrderItem[]
+  grns           GoodsReceiptNote[]
+  invoiceMatches SupplierInvoiceMatch[]
+
+  @@unique([companyId, poNumber, revisionNumber])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderItem {
+  id          String  @id @default(uuid())
+  poId        String
+  materialId  String
+  orderedQty  Decimal @db.Decimal(18, 4)
+  receivedQty Decimal @default(0) @db.Decimal(18, 4)
+  unitRate    Decimal @db.Decimal(18, 4)
+  taxPercent  Decimal @default(18) @db.Decimal(5, 2)
+
+  po PurchaseOrder @relation(fields: [poId], references: [id], onDelete: Cascade)
+
+  @@map("purchase_order_items")
+}
+
+model StoreWarehouse {
+  id                   String  @id @default(uuid())
+  companyId            String
+  siteId               String?
+  branchId             String?
+  code                 String
+  name                 String
+  location             String?
+  storageLocationsJson Json?
+  isActive             Boolean @default(true)
+
+  balances StockBalance[]
+  ledger   StockLedgerEntry[]
+
+  @@unique([companyId, code])
+  @@map("store_warehouses")
+}
+
+model GoodsReceiptNote {
+  id                   String    @id @default(uuid())
+  companyId            String
+  poId                 String
+  storeId              String
+  grnNumber            String
+  receivedDate         DateTime
+  inspectionStatus     String    @default("PENDING_INSPECTION") // PENDING_INSPECTION | PASSED | PARTIAL_PASS | REJECTED | QUARANTINED
+  inspectedById        String?
+  inspectedAt          DateTime?
+  inspectionPhotosJson Json?
+  supplierReturnStatus String    @default("NONE") // NONE | RETURN_INITIATED | RETURNED
+  remarks              String?
+  idempotencyKey       String?   @unique
+  invoiceMatched       Boolean   @default(false)
+  supplierInvoiceNo    String?
+  status               String    @default("DRAFT_RECEIPT") // DRAFT_RECEIPT | INSPECTED_POSTED | REJECTED | QUARANTINED
+  createdAt            DateTime  @default(now())
+
+  po             PurchaseOrder          @relation(fields: [poId], references: [id])
+  items          GrnItem[]
+  invoiceMatches SupplierInvoiceMatch[]
+
+  @@unique([companyId, grnNumber])
+  @@map("goods_receipt_notes")
+}
+
+model GrnItem {
+  id              String    @id @default(uuid())
+  grnId           String
+  poItemId        String
+  materialId      String
+  receivedQty     Decimal   @db.Decimal(18, 4)
+  acceptedQty     Decimal   @default(0) @db.Decimal(18, 4)
+  rejectedQty     Decimal   @default(0) @db.Decimal(18, 4)
+  damagedQty      Decimal   @default(0) @db.Decimal(18, 4)
+  shortageQty     Decimal   @default(0) @db.Decimal(18, 4)
+  excessQty       Decimal   @default(0) @db.Decimal(18, 4)
+  quarantinedQty  Decimal   @default(0) @db.Decimal(18, 4)
+  batchNo         String?
+  serialNosJson   Json?
+  expiryDate      DateTime?
+  inspectionNotes String?
+
+  grn GoodsReceiptNote @relation(fields: [grnId], references: [id], onDelete: Cascade)
+
+  @@map("grn_items")
+}
+
+model StockBalance {
+  id              String  @id @default(uuid())
+  companyId       String
+  storeId         String
+  materialId      String
+  departmentId    String?
+  storageBin      String?
+  currentQty      Decimal @default(0) @db.Decimal(18, 4)
+  reservedQty     Decimal @default(0) @db.Decimal(18, 4)
+  averageUnitCost Decimal @default(0) @db.Decimal(18, 4)
+  version         Int     @default(1)
+
+  store    StoreWarehouse @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  material MaterialMaster @relation(fields: [materialId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, materialId])
+  @@map("stock_balances")
+}
+
+model StockLedgerEntry {
+  id              String    @id @default(uuid())
+  companyId       String
+  storeId         String
+  materialId      String
+  departmentId    String?
+  movementType    String    // GRN_RECEIPT | ISSUE | RETURN | CONSUMPTION | WASTAGE | TRANSFER_OUT | TRANSFER_IN | ADJUSTMENT | REVERSAL
+  qtyDelta        Decimal   @db.Decimal(18, 4)
+  unitCost        Decimal   @default(0) @db.Decimal(18, 4)
+  totalValue      Decimal   @default(0) @db.Decimal(18, 2)
+  referenceType   String
+  referenceId     String
+  batchNo         String?
+  serialNo        String?
+  expiryDate      DateTime?
+  isReversal      Boolean   @default(false)
+  reversedEntryId String?
+  remarks         String?
+  approvedById    String?
+  createdById     String
+  createdAt       DateTime  @default(now())
+
+  store    StoreWarehouse @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  material MaterialMaster @relation(fields: [materialId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, storeId, materialId, createdAt])
+  @@map("stock_ledger_entries")
+}
+
+model SupplierInvoiceMatch {
+  id                  String    @id @default(uuid())
+  companyId           String
+  vendorId            String
+  poId                String
+  grnId               String?
+  supplierInvoiceNo   String
+  invoiceDate         DateTime
+  invoiceAmount       Decimal   @db.Decimal(18, 2)
+  gstAmount           Decimal   @default(0) @db.Decimal(18, 2)
+  poAmount            Decimal   @default(0) @db.Decimal(18, 2)
+  grnAcceptedAmount   Decimal   @default(0) @db.Decimal(18, 2)
+  matchStatus         String    @default("PENDING_MATCH") // PENDING_MATCH | MATCHED | PRICE_MISMATCH | QTY_MISMATCH | DUPLICATE_BLOCKED | APPROVED_FOR_PAYMENT | PAID
+  discrepancyNotes    String?
+  ocrPayloadJson      Json?
+  financeInvoiceId    String?
+  approvedById        String?
+  approvedAt          DateTime?
+  createdAt           DateTime  @default(now())
+
+  vendor Vendor            @relation(fields: [vendorId], references: [id])
+  po     PurchaseOrder     @relation(fields: [poId], references: [id])
+  grn    GoodsReceiptNote? @relation(fields: [grnId], references: [id])
+
+  @@unique([companyId, vendorId, supplierInvoiceNo])
+  @@map("supplier_invoice_matches")
+}
+
+
+// ==========================================
+// PHASE 08 — FINANCE, ACCOUNTING, GST & PROJECT COSTING
+// ==========================================
+
+model ChartOfAccount {
+  id             String  @id @default(uuid())
+  companyId      String
+  code           String
+  name           String
+  accountType    String  // ASSET | LIABILITY | EQUITY | REVENUE | EXPENSE
+  accountGroup   String?
+  parentId       String?
+  openingBalance Decimal @default(0) @db.Decimal(18, 2)
+  isSystem       Boolean @default(false)
+  isActive       Boolean @default(true)
+
+  lines JournalLine[]
+
+  @@unique([companyId, code])
+  @@map("chart_of_accounts")
+}
+
+model JournalEntry {
+  id              String    @id @default(uuid())
+  companyId       String
+  entryNumber     String
+  entryDate       DateTime
+  voucherType     String    @default("JOURNAL") // JOURNAL | PAYMENT | RECEIPT | CONTRA | DEBIT_NOTE | CREDIT_NOTE
+  fiscalPeriod    String?   // e.g. 2026-12
+  referenceType   String
+  referenceId     String
+  narration       String
+  status          String    @default("DRAFT") // DRAFT | POSTED | REVERSED
+  reversedEntryId String?
+  postedById      String?
+  postedAt        DateTime?
+  createdAt       DateTime  @default(now())
+
+  lines JournalLine[]
+
+  @@unique([companyId, entryNumber])
+  @@map("journal_entries")
+}
+
+model JournalLine {
+  id             String  @id @default(uuid())
+  journalEntryId String
+  accountId      String
+  projectId      String?
+  costCentreId   String?
+  costCode       String?
+  debitAmount    Decimal @default(0) @db.Decimal(18, 2)
+  creditAmount   Decimal @default(0) @db.Decimal(18, 2)
+  description    String?
+
+  journalEntry JournalEntry   @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
+  account      ChartOfAccount @relation(fields: [accountId], references: [id])
+
+  @@index([accountId, projectId])
+  @@map("journal_lines")
+}
+
+model GstTaxRule {
+  id             String   @id @default(uuid())
+  companyId      String
+  hsnSacCode     String
+  description    String
+  gstRatePercent Decimal  @db.Decimal(5, 2)
+  cessPercent    Decimal  @default(0) @db.Decimal(5, 2)
+  rcmApplicable  Boolean  @default(false)
+  effectiveFrom  DateTime
+  isActive       Boolean  @default(true)
+
+  @@unique([companyId, hsnSacCode, effectiveFrom])
+  @@map("gst_tax_rules")
+}
+
+model Invoice {
+  id                    String    @id @default(uuid())
+  companyId             String
+  projectId             String?
+  clientId              String?
+  vendorId              String?
+  contractId            String?
+  invoiceNumber         String
+  invoiceType           String    // PRO_FORMA | TAX_INVOICE | RA_BILL | FINAL_BILL | CREDIT_NOTE | DEBIT_NOTE | SUBCONTRACTOR_BILL | SUPPLIER_BILL
+  invoiceDate           DateTime
+  dueDate               DateTime?
+  placeOfSupplyState    String
+  companyStateCode      String
+  isInterState          Boolean   @default(false)
+  subtotalAmount        Decimal   @db.Decimal(18, 2)
+  cgstAmount            Decimal   @default(0) @db.Decimal(18, 2)
+  sgstAmount            Decimal   @default(0) @db.Decimal(18, 2)
+  igstAmount            Decimal   @default(0) @db.Decimal(18, 2)
+  retentionAmount       Decimal   @default(0) @db.Decimal(18, 2)
+  advanceRecoveryAmount Decimal   @default(0) @db.Decimal(18, 2)
+  tdsAmount             Decimal   @default(0) @db.Decimal(18, 2)
+  totalAmount           Decimal   @db.Decimal(18, 2)
+  paidAmount            Decimal   @default(0) @db.Decimal(18, 2)
+  taxSnapshotJson       Json
+  status                String    @default("DRAFT") // DRAFT | SUBMITTED | CERTIFIED | APPROVED | POSTED | PARTIAL_PAID | PAID
+  journalEntryId        String?
+  createdAt             DateTime  @default(now())
+
+  lines InvoiceLine[]
+
+  @@unique([companyId, invoiceNumber])
+  @@map("invoices")
+}
+
+model InvoiceLine {
+  id             String  @id @default(uuid())
+  invoiceId      String
+  description    String
+  hsnSacCode     String
+  qty            Decimal @db.Decimal(18, 4)
+  unitRate       Decimal @db.Decimal(18, 4)
+  taxableValue   Decimal @db.Decimal(18, 2)
+  gstRatePercent Decimal @db.Decimal(5, 2)
+  cgstAmount     Decimal @default(0) @db.Decimal(18, 2)
+  sgstAmount     Decimal @default(0) @db.Decimal(18, 2)
+  igstAmount     Decimal @default(0) @db.Decimal(18, 2)
+  lineTotal      Decimal @db.Decimal(18, 2)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@map("invoice_lines")
+}
+
+model BankCashAccount {
+  id                  String  @id @default(uuid())
+  companyId           String
+  accountCode         String
+  name                String
+  accountKind         String  // BANK | CASH
+  bankName            String?
+  accountNumberMasked String?
+  ifsc                String?
+  glAccountId         String
+  currentBalance      Decimal @default(0) @db.Decimal(18, 2)
+
+  @@unique([companyId, accountCode])
+  @@map("bank_cash_accounts")
+}
+
+model PaymentTransaction {
+  id             String    @id @default(uuid())
+  companyId      String
+  voucherNumber  String
+  txType         String    // RECEIPT | PAYMENT | EXPENSE_VOUCHER | ADVANCE
+  bankAccountId  String
+  invoiceId      String?
+  partyType      String    // CLIENT | VENDOR | CONTRACTOR
+  partyId        String?
+  txDate         DateTime
+  amount         Decimal   @db.Decimal(18, 2)
+  referenceNo    String?
+  isReconciled   Boolean   @default(false)
+  reconciledAt   DateTime?
+  journalEntryId String?
+  createdById    String
+  createdAt      DateTime  @default(now())
+
+  @@unique([companyId, voucherNumber])
+  @@map("payment_transactions")
+}
+
+
+// ==========================================
+// PHASE 09 — HRMS, PAYROLL, QUALITY & SAFETY
+// ==========================================
+
+model Employee {
+  id                   String    @id @default(uuid())
+  companyId            String
+  userId               String?
+  empCode              String
+  fullName             String
+  email                String
+  phone                String?
+  departmentId         String?
+  designation          String
+  reportingManagerId   String?
+  employmentType       String    @default("PERMANENT") // PERMANENT | CONTRACT_STAFF | PROBATION
+  joiningDate          DateTime
+  probationEndDate     DateTime?
+  confirmationDate     DateTime?
+  resignationDate      DateTime?
+  exitDate             DateTime?
+  terminationReason    String?
+  onboardingStatus     String    @default("COMPLETED")
+  offboardingStatus    String?
+  emergencyContactJson Json?
+  addressJson          Json?
+  salaryStructureJson  Json?
+  bankDetailsEnc       String?
+  skillsJson           Json?
+  isActive             Boolean   @default(true)
+  createdAt            DateTime  @default(now())
+
+  documents  EmployeeDocument[]
+  attendance EmployeeAttendance[]
+  leaves     LeaveRequest[]
+  payslips   Payslip[]
+
+  @@unique([companyId, empCode])
+  @@map("employees")
+}
+
+model EmployeeDocument {
+  id              String    @id @default(uuid())
+  companyId       String
+  employeeId      String
+  docType         String    // AADHAAR | PAN | DEGREE | SAFETY_CERT | CONTRACT
+  docNumberMasked String
+  expiryDate      DateTime?
+  fileKey         String
+  isVerified      Boolean   @default(false)
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@map("employee_documents")
+}
+
+model EmployeeAttendance {
+  id                 String    @id @default(uuid())
+  companyId          String
+  employeeId         String
+  projectId          String?
+  workplaceId        String?
+  attendanceDate     DateTime
+  checkInTime        DateTime?
+  checkOutTime       DateTime?
+  shift              String    @default("GENERAL")
+  status             String    @default("PRESENT") // PRESENT | ABSENT | LEAVE | HOLIDAY | HALF_DAY
+  verificationMethod String    @default("FACE_GPS") // FACE_GPS | MANUAL_CORRECTION
+  faceConfidence     Decimal?  @db.Decimal(5, 4)
+  livenessPassed     Boolean   @default(false)
+  latitude           Decimal?  @db.Decimal(10, 7)
+  longitude          Decimal?  @db.Decimal(10, 7)
+  gpsAccuracyMeters  Decimal?  @db.Decimal(8, 2)
+  deviceRiskScore    Int       @default(0)
+  isLate             Boolean   @default(false)
+  isEarlyDeparture   Boolean   @default(false)
+  halfDay            Boolean   @default(false)
+  regularHours       Decimal   @default(8) @db.Decimal(5, 2)
+  overtimeHours      Decimal   @default(0) @db.Decimal(5, 2)
+  isCorrected        Boolean   @default(false)
+  correctionReason   String?
+  correctedById      String?
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@map("employee_attendance")
+}
+
+model LeaveRequest {
+  id           String   @id @default(uuid())
+  companyId    String
+  employeeId   String
+  leaveType    String   // CASUAL | SICK | EARNED | UNPAID
+  startDate    DateTime
+  endDate      DateTime
+  days         Decimal  @db.Decimal(4, 1)
+  status       String   @default("PENDING") // PENDING | APPROVED | REJECTED
+  approvedById String?
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@map("leave_requests")
+}
+
+model PayrollRun {
+  id                      String    @id @default(uuid())
+  companyId               String
+  payrollNumber           String
+  payPeriodLabel          String
+  runType                 String    @default("EMPLOYEE_PAYROLL") // Strictly distinct from subcontractor/contractor bills
+  grossTotal              Decimal   @db.Decimal(18, 2)
+  deductionsTotal         Decimal   @db.Decimal(18, 2)
+  netPayableTotal         Decimal   @db.Decimal(18, 2)
+  status                  String    @default("DRAFT") // DRAFT | CALCULATED | APPROVED | POSTED | LOCKED
+  isLocked                Boolean   @default(false)
+  lockedById              String?
+  lockedAt                DateTime?
+  bankStatementExportedAt DateTime?
+  approvedById            String?
+  journalEntryId          String?
+  createdAt               DateTime  @default(now())
+
+  payslips Payslip[]
+
+  @@unique([companyId, payrollNumber])
+  @@map("payroll_runs")
+}
+
+model Payslip {
+  id              String  @id @default(uuid())
+  payrollRunId    String
+  employeeId      String
+  basicPay        Decimal @db.Decimal(18, 2)
+  allowances      Decimal @db.Decimal(18, 2)
+  reimbursements  Decimal @default(0) @db.Decimal(18, 2)
+  overtimePay     Decimal @default(0) @db.Decimal(18, 2)
+  bonusAmount     Decimal @default(0) @db.Decimal(18, 2)
+  pfDeduction     Decimal @default(0) @db.Decimal(18, 2)
+  esiDeduction    Decimal @default(0) @db.Decimal(18, 2)
+  ptDeduction     Decimal @default(0) @db.Decimal(18, 2)
+  lwfDeduction    Decimal @default(0) @db.Decimal(18, 2)
+  tdsDeduction    Decimal @default(0) @db.Decimal(18, 2)
+  loanRecovery    Decimal @default(0) @db.Decimal(18, 2)
+  advanceRecovery Decimal @default(0) @db.Decimal(18, 2)
+  gratuityAccrual Decimal @default(0) @db.Decimal(18, 2)
+  netPay          Decimal @db.Decimal(18, 2)
+
+  payrollRun PayrollRun @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
+  employee   Employee   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@map("payslips")
+}
+
+model QualityInspection {
+  id                 String   @id @default(uuid())
+  companyId          String
+  projectId          String
+  inspectionNumber   String
+  inspectionType     String   // ITP | CHECKLIST | MATERIAL_INSPECTION | SITE_REQUEST
+  title              String
+  testCertificateRef String?
+  result             String   @default("PENDING") // PENDING | PASS | FAIL
+  certifiedByHumanId String?
+  status             String   @default("OPEN") // OPEN | SUBMITTED | CERTIFIED | REJECTED
+  createdAt          DateTime @default(now())
+
+  @@unique([companyId, inspectionNumber])
+  @@map("quality_inspections")
+}
+
+model NonConformanceReport {
+  id               String    @id @default(uuid())
+  companyId        String
+  projectId        String
+  ncrNumber        String
+  title            String
+  severity         String    @default("MAJOR") // MINOR | MAJOR | CRITICAL
+  rootCause        String?
+  correctiveAction String?
+  dueDate          DateTime?
+  status           String    @default("OPEN") // OPEN | CAPA_SUBMITTED | VERIFIED_CLOSED
+  raisedById       String
+  verifiedById     String?
+  createdAt        DateTime  @default(now())
+
+  @@unique([companyId, ncrNumber])
+  @@map("non_conformance_reports")
+}
+
+model SafetyPermit {
+  id                 String   @id @default(uuid())
+  companyId          String
+  projectId          String
+  permitNumber       String
+  permitType         String   // HEIGHT_WORK | HOT_WORK | CONFINED_SPACE | EXCAVATION | CRANE_LIFT
+  riskAssessmentRef  String?
+  methodStatementRef String?
+  validFrom          DateTime
+  validTo            DateTime
+  status             String   @default("DRAFT") // DRAFT | ACTIVE | CLOSED | EXPIRED
+  issuedById         String
+  approvedByHumanId  String?
+  createdAt          DateTime @default(now())
+
+  @@unique([companyId, permitNumber])
+  @@map("safety_permits")
+}
+
+model SafetyIncident {
+  id               String   @id @default(uuid())
+  companyId        String
+  projectId        String
+  incidentNumber   String
+  incidentType     String   // HAZARD | NEAR_MISS | INCIDENT | EMERGENCY_DRILL | TOOLBOX_TALK | INDUCTION
+  title            String
+  description      String
+  severity         String   @default("LOW")
+  correctiveAction String?
+  status           String   @default("OPEN") // OPEN | INVESTIGATING | CLOSED
+  reportedById     String
+  createdAt        DateTime @default(now())
+
+  @@unique([companyId, incidentNumber])
+  @@map("safety_incidents")
+}
+
+model ComplianceRecord {
+  id          String    @id @default(uuid())
+  companyId   String
+  projectId   String?
+  category    String    // EMPLOYEE_DOC | EQUIPMENT_CERT | TRAINING_EXPIRY | SITE_PERMIT | INSPECTION | CONTRACT_DOC | STATUTORY
+  title       String
+  referenceNo String
+  expiryDate  DateTime?
+  ownerName   String
+  status      String    @default("VALID") // VALID | EXPIRING_SOON | EXPIRED
+  createdAt   DateTime  @default(now())
+
+  @@map("compliance_records")
+}
+
+
+// ==========================================
+// PHASE 10 — AI AGENTS & ENTERPRISE AUTOMATION
+// ==========================================
+
+model AiModelConfig {
+  id                 String  @id @default(uuid())
+  companyId          String
+  provider           String  @default("GEMINI") // GEMINI | OPENAI | ANTHROPIC | LOCAL
+  modelName          String  @default("gemini-2.5-flash")
+  temperature        Decimal @default(0.2) @db.Decimal(3, 2)
+  maxTokens          Int     @default(4096)
+  monthlyTokenBudget Int     @default(5000000)
+  isActive           Boolean @default(true)
+
+  @@unique([companyId, provider, modelName])
+  @@map("ai_model_configs")
+}
+
+model AiPromptTemplate {
+  id               String  @id @default(uuid())
+  companyId        String
+  agentCode        String
+  name             String
+  systemPrompt     String
+  outputSchemaJson Json?
+  version          Int     @default(1)
+  isActive         Boolean @default(true)
+
+  @@unique([companyId, agentCode, version])
+  @@map("ai_prompt_templates")
+}
+
+model AiExecutionLog {
+  id                    String    @id @default(uuid())
+  companyId             String
+  userId                String
+  agentCode             String
+  promptText            String
+  retrievedDocIdsJson   Json?
+  outputJson            Json?
+  tokensIn              Int       @default(0)
+  tokensOut             Int       @default(0)
+  estimatedCostUsd      Decimal   @default(0) @db.Decimal(10, 6)
+  status                String    @default("COMPLETED") // COMPLETED | BLOCKED_RBAC | REQUIRES_HUMAN_APPROVAL | FAILED
+  requiresHumanApproval Boolean   @default(false)
+  approvedById          String?
+  approvedAt            DateTime?
+  createdAt             DateTime  @default(now())
+
+  @@index([companyId, userId, createdAt])
+  @@map("ai_execution_logs")
+}
+
+model AutomationRule {
+  id               String  @id @default(uuid())
+  companyId        String
+  name             String
+  triggerEvent     String
+  conditionsJson   Json
+  actionsJson      Json
+  requiresApproval Boolean @default(true)
+  isActive         Boolean @default(true)
+
+  executions AutomationExecutionLog[]
+
+  @@map("automation_rules")
+}
+
+model AutomationExecutionLog {
+  id                 String   @id @default(uuid())
+  companyId          String
+  ruleId             String
+  triggerPayloadJson Json
+  stepLogsJson       Json
+  status             String   // COMPLETED | WAITING_APPROVAL | FAILED | RETRIED
+  attempts           Int      @default(1)
+  createdAt          DateTime @default(now())
+
+  rule AutomationRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@map("automation_execution_logs")
+}
+
+
+// ==========================================
+// PHASE 11 — BIM, 4D/5D & DIGITAL TWIN
+// ==========================================
+
+model BimModel {
+  id               String   @id @default(uuid())
+  companyId        String
+  projectId        String
+  modelCode        String
+  name             String
+  discipline       String
+  versionNumber    Int      @default(1)
+  fileName         String
+  fileExt          String
+  fileSizeBytes    Int
+  s3Key            String
+  processingStatus String   @default("QUEUED") // QUEUED | PARSING | READY | FAILED
+  progressPercent  Int      @default(0)
+  errorMessage     String?
+  metadataJson     Json?
+  createdAt        DateTime @default(now())
+
+  elements   BimElement[]
+  viewpoints BimViewpoint[]
+  issues     BimCoordinationIssue[]
+
+  @@unique([companyId, modelCode, versionNumber])
+  @@map("bim_models")
+}
+
+model BimElement {
+  id                      String   @id @default(uuid())
+  bimModelId              String
+  globalId                String
+  ifcType                 String
+  name                    String
+  levelName               String?
+  propertiesJson          Json?
+  bboxMinJson             Json?
+  bboxMaxJson             Json?
+  wbsItemId               String?  // 4D link
+  boqItemId               String?  // 5D link
+  derivedQty              Decimal  @default(0) @db.Decimal(18, 4)
+  isQtyReviewedByEstimator Boolean @default(false)
+  reviewedById            String?
+
+  bimModel BimModel @relation(fields: [bimModelId], references: [id], onDelete: Cascade)
+
+  @@index([bimModelId, ifcType])
+  @@map("bim_elements")
+}
+
+model BimViewpoint {
+  id               String   @id @default(uuid())
+  companyId        String
+  bimModelId       String
+  name             String
+  cameraPosJson    Json
+  cameraTargetJson Json
+  visibilityJson   Json?
+  createdById      String
+  createdAt        DateTime @default(now())
+
+  bimModel BimModel @relation(fields: [bimModelId], references: [id], onDelete: Cascade)
+
+  @@map("bim_viewpoints")
+}
+
+model BimCoordinationIssue {
+  id              String   @id @default(uuid())
+  companyId       String
+  projectId       String
+  bimModelId      String
+  issueNumber     String
+  issueType       String   // CLASH_HARD | CLASH_CLEARANCE | DESIGN_COORDINATION
+  title           String
+  elementAId      String?
+  elementBId      String?
+  viewpointId     String?
+  assignedToId    String?
+  status          String   @default("OPEN") // OPEN | IN_PROGRESS | RESOLVED | CLOSED
+  resolutionNotes String?
+  createdAt       DateTime @default(now())
+
+  bimModel BimModel @relation(fields: [bimModelId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, issueNumber])
+  @@map("bim_coordination_issues")
+}
+
+model DigitalTwinAsset {
+  id                  String    @id @default(uuid())
+  companyId           String
+  projectId           String
+  bimElementId        String?
+  assetCode           String
+  name                String
+  category            String
+  manufacturer        String?
+  warrantyExpiry      DateTime?
+  maintenanceFreqDays Int       @default(90)
+  nextServiceDate     DateTime?
+  serviceHistoryJson  Json?
+  handoverStatus      String    @default("PENDING") // PENDING | HANDED_OVER
+
+  @@unique([companyId, assetCode])
+  @@map("digital_twin_assets")
+}
+
+
+// ==========================================
+// PHASE 12 — ENTERPRISE FINANCE, GST, FACE ATTENDANCE, STATUTORY PAYROLL & HANDOVER/DLP
+// ==========================================
+
+model FinancialPeriod {
+  id         String    @id @default(uuid())
+  companyId  String
+  periodCode String    // e.g. 2026-12
+  startDate  DateTime
+  endDate    DateTime
+  isLocked   Boolean   @default(false)
+  lockedById String?
+  lockedAt   DateTime?
+
+  @@unique([companyId, periodCode])
+  @@map("financial_periods")
+}
+
+model Budget {
+  id              String  @id @default(uuid())
+  companyId       String
+  fiscalYear      String
+  scopeType       String  // ANNUAL | DEPARTMENT | PROJECT | COST_CENTRE
+  departmentId    String?
+  projectId       String?
+  costCentreId    String?
+  accountId       String?
+  allocatedAmount Decimal @db.Decimal(18, 2)
+  utilizedAmount  Decimal @default(0) @db.Decimal(18, 2)
+  approvalLimit   Decimal @default(0) @db.Decimal(18, 2)
+  status          String  @default("ACTIVE")
+
+  @@map("budgets")
+}
+
+model FixedAsset {
+  id                      String    @id @default(uuid())
+  companyId               String
+  assetCode               String
+  name                    String
+  category                String    // MACHINERY | VEHICLE | IT | FURNITURE | BUILDING
+  acquisitionDate         DateTime
+  acquisitionCost         Decimal   @db.Decimal(18, 2)
+  depreciationRatePercent Decimal   @default(15) @db.Decimal(5, 2)
+  accumulatedDepreciation Decimal   @default(0) @db.Decimal(18, 2)
+  netBookValue            Decimal   @db.Decimal(18, 2)
+  branchId                String?
+  projectId               String?
+  status                  String    @default("ACTIVE") // ACTIVE | TRANSFERRED | DISPOSED
+  disposalDate            DateTime?
+  disposalValue           Decimal?  @db.Decimal(18, 2)
+
+  @@unique([companyId, assetCode])
+  @@map("fixed_assets")
+}
+
+model BankReconciliation {
+  id               String   @id @default(uuid())
+  companyId        String
+  bankAccountId    String
+  statementDate    DateTime
+  statementBalance Decimal  @db.Decimal(18, 2)
+  bookBalance      Decimal  @db.Decimal(18, 2)
+  matchedTxCount   Int      @default(0)
+  status           String   @default("RECONCILED")
+  reconciledById   String
+  createdAt        DateTime @default(now())
+
+  @@map("bank_reconciliations")
+}
+
+model GstRegistration {
+  id          String  @id @default(uuid())
+  companyId   String
+  branchId    String?
+  gstin       String
+  stateCode   String
+  legalName   String
+  filingFreq  String  @default("MONTHLY") // MONTHLY | QUARTERLY
+  isPrimary   Boolean @default(false)
+  isActive    Boolean @default(true)
+
+  @@unique([companyId, gstin])
+  @@map("gst_registrations")
+}
+
+model GstReturn {
+  id             String    @id @default(uuid())
+  companyId      String
+  gstin          String
+  returnType     String    // GSTR1 | GSTR3B | GSTR2B_RECON
+  returnPeriod   String    // e.g. 2026-12
+  outwardTaxable Decimal   @default(0) @db.Decimal(18, 2)
+  outputTax      Decimal   @default(0) @db.Decimal(18, 2)
+  itcClaimed     Decimal   @default(0) @db.Decimal(18, 2)
+  rcmTax         Decimal   @default(0) @db.Decimal(18, 2)
+  netTaxPayable  Decimal   @default(0) @db.Decimal(18, 2)
+  status         String    @default("DRAFT") // DRAFT | PREPARED | APPROVED | FILED | REJECTED
+  approvedById   String?
+  filedById      String?
+  filedAt        DateTime?
+  arnNumber      String?
+  payloadJson    Json?
+  createdAt      DateTime  @default(now())
+
+  @@unique([companyId, gstin, returnType, returnPeriod])
+  @@map("gst_returns")
+}
+
+model ItcRecord {
+  id                String  @id @default(uuid())
+  companyId         String
+  supplierGstin     String
+  supplierInvoiceNo String
+  returnPeriod      String
+  igstAmount        Decimal @default(0) @db.Decimal(18, 2)
+  cgstAmount        Decimal @default(0) @db.Decimal(18, 2)
+  sgstAmount        Decimal @default(0) @db.Decimal(18, 2)
+  isEligible        Boolean @default(true)
+  gstr2bMatched     Boolean @default(false)
+  mismatchReason    String?
+
+  @@map("itc_records")
+}
+
+model EInvoiceEwayRecord {
+  id             String    @id @default(uuid())
+  companyId      String
+  invoiceId      String
+  recordKind     String    // E_INVOICE | E_WAY_BILL
+  irn            String?
+  ackNo          String?
+  ewayBillNo     String?
+  validUntil     DateTime?
+  status         String    @default("GENERATED") // GENERATED | CANCELLED | FAILED
+  createdAt      DateTime  @default(now())
+
+  @@map("e_invoice_eway_records")
+}
+
+model EmployeeFaceTemplate {
+  id                   String    @id @default(uuid())
+  companyId            String
+  employeeId           String    @unique
+  templateEncrypted    String    // AES-256-GCM encrypted embedding/template; never exposed in list APIs
+  templateHash         String
+  anglesCaptured       Int       @default(3)
+  qualityScore         Decimal   @default(0.95) @db.Decimal(4, 3)
+  consentSigned        Boolean   @default(true)
+  consentAt            DateTime  @default(now())
+  retentionDays        Int       @default(365)
+  enrolledById         String
+  isActive             Boolean   @default(true)
+  updatedAt            DateTime  @updatedAt
+
+  @@map("employee_face_templates")
+}
+
+model WorkplaceLocation {
+  id                  String    @id @default(uuid())
+  companyId           String
+  branchId            String?
+  departmentId        String?
+  projectId           String?
+  name                String
+  locationType        String    @default("BRANCH_OFFICE") // HEAD_OFFICE | BRANCH_OFFICE | PROJECT_SITE | TEMPORARY
+  address             String?
+  latitude            Decimal   @db.Decimal(10, 7)
+  longitude           Decimal   @db.Decimal(10, 7)
+  geofenceRadiusMeters Int      @default(150)
+  maxGpsAccuracyMeters Int      @default(100)
+  effectiveFrom       DateTime  @default(now())
+  effectiveTo         DateTime?
+  isActive            Boolean   @default(true)
+
+  assignments EmployeeWorkplaceAssignment[]
+
+  @@map("workplace_locations")
+}
+
+model EmployeeWorkplaceAssignment {
+  id          String    @id @default(uuid())
+  companyId   String
+  employeeId  String
+  workplaceId String
+  isTemporary Boolean   @default(false)
+  validFrom   DateTime  @default(now())
+  validTo     DateTime?
+  isActive    Boolean   @default(true)
+
+  workplace WorkplaceLocation @relation(fields: [workplaceId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, workplaceId])
+  @@map("employee_workplace_assignments")
+}
+
+model FaceVerificationAttempt {
+  id                String   @id @default(uuid())
+  companyId         String
+  employeeId        String
+  workplaceId       String?
+  attemptType       String   // CHECK_IN | CHECK_OUT | ENROLLMENT
+  decision          String   // ACCEPTED | REJECTED_FACE | REJECTED_LIVENESS | REJECTED_GEOFENCE | REJECTED_GPS_DISABLED | REJECTED_GPS_ACCURACY | REJECTED_UNAUTHORIZED_LOC | REJECTED_NO_ASSIGNMENT | REJECTED_DUPLICATE
+  faceConfidence    Decimal? @db.Decimal(5, 4)
+  livenessPassed    Boolean  @default(false)
+  distanceMeters    Decimal? @db.Decimal(10, 2)
+  gpsAccuracyMeters Decimal? @db.Decimal(8, 2)
+  deviceRiskScore   Int      @default(0)
+  failureAlert      String?
+  ipAddress         String?
+  createdAt         DateTime @default(now())
+
+  @@index([companyId, employeeId, createdAt])
+  @@map("face_verification_attempts")
+}
+
+model AttendanceExceptionRequest {
+  id           String    @id @default(uuid())
+  companyId    String
+  employeeId   String
+  requestDate  DateTime
+  reasonType   String    // GPS_OUTAGE | CAMERA_FAILURE | OFFSITE_WORK | FIELD_DUTY | ACCESSIBILITY
+  reasonDetail String
+  evidenceUrl  String?
+  status       String    @default("PENDING") // PENDING | APPROVED | REJECTED
+  reviewedById String?
+  reviewedAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@map("attendance_exception_requests")
+}
+
+model StatutoryRuleConfig {
+  id             String   @id @default(uuid())
+  companyId      String
+  ruleCode       String   // EPF | ESI | PT | TDS | BONUS | GRATUITY | LWF
+  jurisdiction   String   @default("INDIA")
+  ratePercent    Decimal  @db.Decimal(6, 3)
+  wageCeiling    Decimal  @default(0) @db.Decimal(18, 2)
+  fixedAmount    Decimal  @default(0) @db.Decimal(18, 2)
+  effectiveFrom  DateTime
+  isActive       Boolean  @default(true)
+
+  @@unique([companyId, ruleCode, jurisdiction, effectiveFrom])
+  @@map("statutory_rule_configs")
+}
+
+model EmployeeLoanAdvance {
+  id              String   @id @default(uuid())
+  companyId       String
+  employeeId      String
+  kind            String   // LOAN | SALARY_ADVANCE
+  principalAmount Decimal  @db.Decimal(18, 2)
+  balanceAmount   Decimal  @db.Decimal(18, 2)
+  monthlyRecovery Decimal  @db.Decimal(18, 2)
+  status          String   @default("ACTIVE") // ACTIVE | CLOSED
+  createdAt       DateTime @default(now())
+
+  @@map("employee_loan_advances")
+}
+
+model HrServiceRequest {
+  id          String   @id @default(uuid())
+  companyId   String
+  employeeId  String
+  requestType String   // REIMBURSEMENT | TRANSFER | PROMOTION | RESIGNATION | GENERAL
+  title       String
+  amount      Decimal  @default(0) @db.Decimal(18, 2)
+  details     String?
+  status      String   @default("PENDING") // PENDING | APPROVED | REJECTED
+  reviewedById String?
+  createdAt   DateTime @default(now())
+
+  @@map("hr_service_requests")
+}
+
+model HandoverRecord {
+  id                   String    @id @default(uuid())
+  companyId            String
+  projectId            String
+  contractId           String?
+  handoverNumber       String
+  status               String    @default("IN_PROGRESS") // IN_PROGRESS | PM_APPROVED | QA_APPROVED | FINANCE_CLEARED | CLIENT_ACCEPTED | COMPLETED
+  pmApprovedById       String?
+  qaApprovedById       String?
+  financeClearedById   String?
+  clientAcceptedBy     String?
+  certificateIssuedAt  DateTime?
+  createdAt            DateTime  @default(now())
+
+  checklists HandoverChecklistItem[]
+  snags      SnagDefectItem[]
+  dlp        DlpRecord?
+
+  @@unique([companyId, handoverNumber])
+  @@map("handover_records")
+}
+
+model HandoverChecklistItem {
+  id           String    @id @default(uuid())
+  handoverId   String
+  category     String    // BOQ | AS_BUILT | TESTING | COMMISSIONING | O_AND_M | WARRANTY | COMPLETION_CERT
+  title        String
+  department   String?
+  isMandatory  Boolean   @default(true)
+  status       String    @default("PENDING") // PENDING | COMPLETED | WAIVED
+  waiverReason String?
+  verifiedById String?
+  verifiedAt   DateTime?
+
+  handover HandoverRecord @relation(fields: [handoverId], references: [id], onDelete: Cascade)
+
+  @@map("handover_checklist_items")
+}
+
+model SnagDefectItem {
+  id                   String    @id @default(uuid())
+  companyId            String
+  projectId            String
+  handoverId           String?
+  dlpId                String?
+  defectNumber         String
+  locationPath         String    // Building / Floor / Room
+  category             String    // CIVIL | MEP | FINISHING | STRUCTURAL
+  severity             String    @default("MEDIUM") // LOW | MEDIUM | HIGH | CRITICAL
+  priority             String    @default("P2")
+  description          String
+  contractorId         String?
+  rectificationDue     DateTime?
+  status               String    @default("OPEN") // OPEN | ASSIGNED | RECTIFIED | REINSPECTED | REOPENED | CLOSED
+  attachmentsJson      Json?
+  inspectedById        String?
+  closedById           String?
+  createdAt            DateTime  @default(now())
+
+  handover HandoverRecord? @relation(fields: [handoverId], references: [id])
+
+  @@unique([companyId, defectNumber])
+  @@map("snag_defect_items")
+}
+
+model DlpRecord {
+  id              String    @id @default(uuid())
+  companyId       String
+  projectId       String
+  contractId      String?
+  handoverId      String?   @unique
+  contractorId    String?
+  durationMonths  Int       @default(12)
+  startDate       DateTime
+  endDate         DateTime
+  extendedEndDate DateTime?
+  extensionReason String?
+  status          String    @default("ACTIVE") // ACTIVE | EXTENDED | FINAL_INSPECTION | CLEARED
+  clearanceCertAt DateTime?
+
+  handover HandoverRecord? @relation(fields: [handoverId], references: [id])
+
+  @@map("dlp_records")
+}
+
+model RetentionSecurityRecord {
+  id                String    @id @default(uuid())
+  companyId         String
+  projectId         String
+  contractId        String?
+  contractorId      String?
+  recordKind        String    // RETENTION_MONEY | BANK_GUARANTEE | PERFORMANCE_SECURITY | SECURITY_DEPOSIT
+  referenceNo       String
+  amount            Decimal   @db.Decimal(18, 2)
+  retentionPercent  Decimal   @default(5) @db.Decimal(5, 2)
+  expiryDate        DateTime?
+  releaseCondition  String
+  defectCleared     Boolean   @default(false)
+  financeCleared    Boolean   @default(false)
+  status            String    @default("HELD") // HELD | ELIGIBLE | RELEASE_REQUESTED | RELEASED
+  approvedById      String?
+  releasedAt        DateTime?
+  createdAt         DateTime  @default(now())
+
+  @@map("retention_security_records")
+}
